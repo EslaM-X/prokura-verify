@@ -18,7 +18,7 @@ This repository is the part you can check without trusting us. The gate and the 
 | [`verifier/`](verifier) | Offline verifiers in Python and TypeScript, tested against real demo exports and a real signed root |
 | [`examples/`](examples) | TypeScript and Python scripts that drive the public demo over MCP |
 | [`integrations/`](integrations) | Where Prokura fits with x402, coinbase/agentkit and Google AP2 |
-| [`config/`](config) | Ready MCP client configs |
+| [`config/`](config) | Ready MCP client configs, and [where each one goes](config/README.md) |
 | [`server.json`](server.json) | Our entry in the official MCP Registry |
 
 ## Try the demo in your MCP client
@@ -27,7 +27,7 @@ Endpoint: `https://prokura.network/mcp` (Streamable HTTP, no auth)
 
 The demo is session-bound: ten minutes, 100.00 EUR per payment, step-up above 50.00 EUR, 150.00 EUR per day, fake money, the fake store only, Mollie test mode. Five grant requests per client address per hour, one active grant per MCP session.
 
-**Cursor** (`~/.cursor/mcp.json` or `.cursor/mcp.json`), and most clients that take a URL:
+**Cursor** (`~/.cursor/mcp.json` or `.cursor/mcp.json`, [`config/cursor-mcp.json`](config/cursor-mcp.json)), and most clients that take a URL:
 
 ```json
 {"mcpServers":{"prokura":{"url":"https://prokura.network/mcp"}}}
@@ -39,7 +39,7 @@ The demo is session-bound: ten minutes, 100.00 EUR per payment, step-up above 50
 {"mcpServers":{"prokura":{"command":"npx","args":["-y","mcp-remote","https://prokura.network/mcp"]}}}
 ```
 
-**Claude Code**: `claude mcp add --transport http prokura https://prokura.network/mcp`
+**Claude Code**: `claude mcp add --transport http prokura https://prokura.network/mcp` ([`config/claude-code.sh`](config/claude-code.sh))
 
 **VS Code** (`.vscode/mcp.json`): see [`config/vscode-mcp.json`](config/vscode-mcp.json).
 
@@ -72,12 +72,13 @@ Add `--no-mandate` to skip the grant request (they're rate-limited). The grant b
 Download a Nachweis after a run on [prokura.network](https://prokura.network) ("download nachweis (json)"), then:
 
 ```bash
-# Python (only needs `cryptography`)
-cd verifier/python && pip install -e .
+# Python (only needs `cryptography`). Not on PyPI yet: install from this repository
+pip install "git+https://github.com/prokura-network/prokura-verify#subdirectory=verifier/python"
+# or, from a clone: cd verifier/python && pip install -e .
 prokura-verify nachweis.json --server-key did:key:z6MksY9Gi8N1cbigCxWyR53eLdiTUUTaxq2A1c6mZe5Lea4L
 
-# TypeScript
-cd verifier/typescript && npm install
+# TypeScript. Not on npm yet: run it from a clone
+git clone https://github.com/prokura-network/prokura-verify && cd prokura-verify/verifier/typescript && npm install
 npm run verify -- nachweis.json --server-key did:key:z6MksY9Gi8N1cbigCxWyR53eLdiTUUTaxq2A1c6mZe5Lea4L
 ```
 
