@@ -5,14 +5,14 @@ Every tool on `https://prokura.network/mcp` carries a `title` and an MCP `annota
 | Tool | title | readOnly | destructive | idempotent | openWorld | Why |
 |---|---|---|---|---|---|---|
 | `prokura_request_mandate` | Request a demo mandate | false | false | false | false | Opens a pending grant on our side and returns its URL and QR code. Nothing is paid or overwritten. Each call can open a new grant (at most 5 per client address per hour), so a repeat is not a no-op. It talks only to our own approval service. |
-| `prokura_check` | Check a payment | **true** | – | – | false | Asks the gate; nothing is paid and no budget is spent. |
+| `prokura_check` | Check a payment | **true** | false | false | false | Asks the gate; nothing is paid and no budget is spent. Not idempotent because each check writes its own `kind: "check"` record. |
 | `prokura_pay` | Pay | false | **true** | false | **true** | Executes a payment when the gate allows it. Money that moved cannot be pulled back by another call, and a repeat is a second payment with a fresh nonce (only `DUPLICATE_INVOICE` stops a repeat, and only when an invoice is given). It reaches outside systems: the payment rail and, with `x402Url`, any HTTP 402 URL. |
-| `prokura_evidence` | Get evidence | true | – | – | false | Reads stored records. |
-| `prokura_mandate` | Get mandate | true | – | – | false | Reads a redacted summary of the mandate. |
-| `store_catalog` | Fake store catalog | true | – | – | false | The demo store's static catalog. |
-| `store_quote` | Fake store quote | true | – | – | false | A price calculation; a quote is not a decision. |
+| `prokura_evidence` | Get evidence | true | false | true | false | Reads stored records. |
+| `prokura_mandate` | Get mandate | true | false | true | false | Reads a redacted summary of the mandate. |
+| `store_catalog` | Fake store catalog | true | false | true | false | The demo store's static catalog. |
+| `store_quote` | Fake store quote | true | false | true | false | A price calculation; a quote is not a decision. |
 
-Under the MCP spec, `destructiveHint` and `idempotentHint` only mean something when `readOnlyHint` is false, so the read-only tools leave them out. `annotations.title` repeats the top-level `title` for clients that read only the annotations.
+Every tool sends all five values, so a client never has to fall back to the spec defaults (which assume a tool is destructive and open-world). Under the MCP spec, `destructiveHint` and `idempotentHint` only carry meaning when `readOnlyHint` is false; on the read-only tools they are stated for completeness. `annotations.title` repeats the top-level `title` for clients that read only the annotations. These values match `tools/list` on `https://prokura.network/mcp`.
 
 **Why `prokura_check` is read-only.** A check writes its own signed `kind: "check"` record into the evidence chain. That record is an audit trail of the question, not a change the caller asked for: no money moves, no budget is used and the nonce stays unused. Marking the tool read-only lets clients run a dry-run check without a confirmation prompt.
 

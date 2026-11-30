@@ -4,7 +4,7 @@ Two independent implementations of [`../docs/nachweis-format.md`](../docs/nachwe
 
 | | Install | Run | Test |
 |---|---|---|---|
-| Python 3.9+ | `cd python && pip install -e .` | `prokura-verify FILE [--server-key did:key:…[,did:key:…]] [--record-hash HEX] [--json]` | `pip install -e '.[test]' && pytest` |
+| Python 3.9+ | `pip install "git+https://github.com/prokura-network/prokura-verify#subdirectory=verifier/python"`, or `cd python && pip install -e .` from a clone | `prokura-verify FILE [--server-key did:key:…[,did:key:…]] [--record-hash HEX] [--json]` | `pip install -e '.[test]' && pytest` |
 | TypeScript, Node 20+ | `cd typescript && npm install` | `npm run verify -- FILE [same options]` | `npm test` |
 
 `FILE` is any of the documents we sign, recognised by its `format`:
@@ -14,6 +14,8 @@ Two independent implementations of [`../docs/nachweis-format.md`](../docs/nachwe
 | `nachweis/v1` | every record's hash, chain links, server signature, intent hash and agent signature, and the export proof (§3, §4) |
 | `merkle-root/v1`, `merkle-checkpoint/v1` | the signature on a daily root or hourly checkpoint (§6) |
 | `merkle-proof/v1`, `merkle-checkpoint-proof/v1` | the signed root or checkpoint inside, and that the record is in its tree (§5). Add `--record-hash` with the record's `hash` from your Nachweis to bind the proof to that record. |
+
+Neither package is published on PyPI or npm yet.
 
 `--server-key` pins our key; after a key rotation, pass the whole ring comma-separated. Get the keys from `GET https://api.prokura.network/v1/public/keys`. Exit codes: `0` verified, `1` not verified, `2` usage or read error.
 

@@ -42,3 +42,17 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run example -- --offline
+  versions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: server.json, Python and TypeScript packages carry the same version
+        run: |
+          python3 - <<'PY'
+          import json, re, sys
+          server = json.load(open("server.json"))["version"]
+          ts = json.load(open("verifier/typescript/package.json"))["version"]
+          py = re.search(r'^version = "([^"]+)"', open("verifier/python/pyproject.toml").read(), re.M).group(1)
+          print(f"server.json={server} typescript={ts} python={py}")
+          sys.exit(0 if server == ts == py else 1)
+          PY
