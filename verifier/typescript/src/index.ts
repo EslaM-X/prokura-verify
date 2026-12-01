@@ -146,10 +146,15 @@ function leInt(b: Uint8Array): bigint {
   return n;
 }
 
+// y-coordinates of the small-order points (sign bit cleared). Matching on y alone also
+// catches the non-canonical "x = 0 but sign bit set" encodings 01..80 and ec..ff.
+const clearSign = (pt: Uint8Array) => { const b = Buffer.from(pt); b[31] = b[31]! & 0x7f; return b.toString("hex"); };
+const ED25519_SMALL_ORDER_Y = new Set([...ED25519_SMALL_ORDER].map((h) => clearSign(Buffer.from(h, "hex"))));
+
 function ed25519PointRejected(pt: Uint8Array): boolean {
   if (pt.length !== 32) return true;
   const y = leInt(pt) & ((1n << 255n) - 1n);
-  return y >= ED25519_P || ED25519_SMALL_ORDER.has(Buffer.from(pt).toString("hex"));
+  return y >= ED25519_P || ED25519_SMALL_ORDER_Y.has(clearSign(pt));
 }
 
 /** §3.5: Ed25519 verification as both verifiers implement it.

@@ -286,12 +286,18 @@ _ED25519_SMALL_ORDER = frozenset({
 })
 
 
+# y-coordinates of the small-order points (sign bit cleared). Matching on y alone also
+# catches the non-canonical "x = 0 but sign bit set" encodings 01..80 and ec..ff.
+_ED25519_SMALL_ORDER_Y = frozenset(e[:31] + bytes([e[31] & 0x7F]) for e in _ED25519_SMALL_ORDER)
+
+
 def _ed25519_point_rejected(pt: bytes) -> bool:
-    """True if the 32-byte encoding is unusable as A or R: wrong length, y >= p, or small-order."""
+    """True if the 32-byte encoding is unusable as A or R: wrong length, y >= p, or small-order
+    (in any sign-bit variant)."""
     if len(pt) != 32:
         return True
     y = int.from_bytes(pt, "little") & ((1 << 255) - 1)
-    return y >= _ED25519_P or pt in _ED25519_SMALL_ORDER
+    return y >= _ED25519_P or (pt[:31] + bytes([pt[31] & 0x7F])) in _ED25519_SMALL_ORDER_Y
 
 
 def ed25519_ok(pub: bytes, sig_b64url: Optional[str], msg: bytes) -> bool:
