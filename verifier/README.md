@@ -33,4 +33,18 @@ const report = verifyNachweis(doc, { serverKey: "did:key:z6Mk…" });
 const proof = verifyProof(proofDoc, { serverKey: ["did:key:z6Mk…"], recordHash: record.hash });
 ```
 
+To resolve a VAR/1 `receipt_id` (`profile: "nachweis/v1"`) against an export, see §8 of the format document:
+
+```python
+from prokura_verify import resolve_receipt
+r = resolve_receipt(doc, receipt_id)   # r["ok"], r["codes"], r["decision"]
+```
+
+```ts
+import { resolveReceipt } from "@prokura/verify";
+const r = resolveReceipt(doc, receiptId);
+```
+
+Resolution recomputes hashes; it does not check signatures. Run `verify_nachweis` / `verifyNachweis` with a pinned key on the same export too.
+
 Section numbers in the source (§n) refer to the format document.

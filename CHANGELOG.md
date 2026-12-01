@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `resolve_receipt` (Python) and `resolveReceipt` (TypeScript) resolve a VAR/1 `receipt_id` with `profile: "nachweis/v1"` against an export (format document §8). Every record reached from the id is recomputed, so a decision edited in place is `REF_HASH_MISMATCH`, and the intent hash is derived from `decision.intent` instead of comparing stored strings. Both return the same report. Raised on [ACP issue #329](https://github.com/agentic-commerce-protocol/agentic-commerce-protocol/issues/329).
+
 ## 0.2.0 (2026-11-30)
 
 The open verifiers, the Nachweis specification, MCP client configs and `server.json` are 0.2.0. The live MCP server "Prokura Authority" at https://prokura.network/mcp reports the same version. This repository still has no git tag or GitHub release; create those from the notes in this file after they land on `main`.
