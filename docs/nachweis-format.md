@@ -242,6 +242,8 @@ They do not:
 
 Our core verifier checks the credential proof, re-runs the gate on every recorded decision, verifies the passkey assertions, and checks revocation when it is given the status list. A record that passes the checks in this repository is intact and was signed by us; that is not the same as re-validating the decision.
 
+A synthetic vector of a recorded parent-revocation cascade is in [`fixtures/synthetic-parent-revocation.json`](../fixtures/synthetic-parent-revocation.json): an otherwise-valid, unexpired child payment is `allow`, then a `revocation` record is written for its parent, then the same child is `deny` with `MANDATE_REVOKED`. As above, the verifiers in this repository check that those records are intact and signed; they do not re-run the gate or check status lists.
+
 ## 8. Resolving a `receipt_id` (VAR/1, `profile: "nachweis/v1"`)
 
 A checkout or receipt that follows the VAR/1 proposal ([ACP issue #329](https://github.com/agentic-commerce-protocol/agentic-commerce-protocol/issues/329)) carries `{ "receipt_id": "<hex>", "profile": "nachweis/v1" }`. For this profile, `receipt_id` is the `hash` of the **execution** record, and the holder supplies the export. `resolve_receipt` (Python) and `resolveReceipt` (TypeScript) implement the steps below and return the same report, field for field.

@@ -1,11 +1,13 @@
 // Regenerates the synthetic fixtures:
-//   fixtures/jcs-vectors.json        RFC 8785 vectors
-//   fixtures/synthetic-chain.json    v1 + v2 records from genesis
-//   fixtures/merkle-vectors.json     roots and audit paths for trees of 0..9 leaves
-//   fixtures/synthetic-proofs.json   a signed merkle-proof/v1 and merkle-checkpoint-proof/v1
-//   fixtures/synthetic-rotation.json a Nachweis whose records span a server key rotation
+//   fixtures/jcs-vectors.json                   RFC 8785 vectors
+//   fixtures/synthetic-chain.json               v1 + v2 records from genesis
+//   fixtures/merkle-vectors.json                roots and audit paths for trees of 0..9 leaves
+//   fixtures/synthetic-proofs.json              a signed merkle-proof/v1 and merkle-checkpoint-proof/v1
+//   fixtures/synthetic-rotation.json            a Nachweis whose records span a server key rotation
+//   fixtures/synthetic-parent-revocation.json   unexpired child allowed, then denied after parent revocation
 // None of this is production data: it is signed with throwaway keys made here.
 // Real data lives in nachweis-demo-*.json and root-*.json.
+// Pass --only=parent-revocation to rewrite just that fixture (do not regenerate the others by accident).
 import { createHash, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { canonicalize, recordHash, intentHash, GENESIS, inclusionProof, merkleRoot, recordLeaf } from "../src/index.js";
@@ -23,8 +25,6 @@ const inputs: unknown[] = [
   { s: "quote\" backslash\\ ctrl\u0001\u001f tab\t nl\n del\u007f ls\u2028 é 😀" },
   { nested: { z: { y: [{ b: 2, a: 1 }] }, a: "" } },
 ];
-writeFileSync("../../fixtures/jcs-vectors.json", JSON.stringify(inputs.map((input) => ({ input, canonical: canonicalize(input) })), null, 2) + "\n");
-
 const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const b58 = (b: Uint8Array) => { let n = BigInt("0x" + Buffer.from(b).toString("hex")); let s = ""; while (n > 0n) { s = B58[Number(n % 58n)] + s; n /= 58n; } return s; };
 function newKey(): { privateKey: KeyObject; did: string } {
@@ -34,6 +34,16 @@ function newKey(): { privateKey: KeyObject; did: string } {
 }
 const signJcs = (value: unknown, key: KeyObject) => b64urlPadded(sign(null, Buffer.from(canonicalize(value)), key));
 const signHash = (hashHex: string, key: KeyObject) => b64urlPadded(sign(null, Buffer.from(hashHex, "hex"), key));
+
+const onlyArg = process.argv.find((a) => a.startsWith("--only="))?.slice("--only=".length);
+if (onlyArg === "parent-revocation") {
+  writeParentRevocation();
+  process.exit(0);
+}
+
+writeFileSync("../../fixtures/jcs-vectors.json", JSON.stringify(inputs.map((input) => ({ input, canonical: canonicalize(input) })), null, 2) + "\n");
+
+
 
 const { privateKey, did } = newKey();
 
@@ -123,3 +133,186 @@ writeFileSync(
   JSON.stringify({ ...rotBody, proof: { type: "Ed25519Canonical", verificationMethod: curKey.did, signature: signJcs(rotBody, curKey.privateKey) } }, null, 2) + "\n",
 );
 console.log("wrote vectors, synthetic chain, Merkle vectors, proofs and rotation", did);
+
+// Parent-revocation cascade. An otherwise-valid, unexpired child payment is
+// allowed, then a `revocation` record is written for its parent, then the same
+// child is denied with MANDATE_REVOKED. The verifiers in this repository check
+// integrity and signatures only; they do not re-run the gate or check status
+// lists (docs/nachweis-format.md §7).
+function writeParentRevocation(): void {
+  const server = newKey();
+  const childAgent = newKey();
+  const parentAgent = newKey();
+  const parentId = "P1";
+  const childId = "C1";
+  const principal = "did:web:example.org";
+  const payee = { type: "domain", value: "example.org" };
+  const validFrom = "2026-03-01T09:00:00.000Z";
+  const validUntil = "2026-03-01T12:00:00.000Z";
+
+  const childIntent = (nonce: string, createdAt: string) => {
+    const unsigned = {
+      mandateId: childId,
+      agentId: childAgent.did,
+      amount: "9.00",
+      currency: "EUR",
+      payee,
+      purpose: "software",
+      reference: {},
+      rail: "mollie",
+      protocol: "mcp",
+      nonce,
+      createdAt,
+    };
+    return { ...unsigned, agentSignature: signJcs(unsigned, childAgent.privateKey) };
+  };
+
+  const gateState = (now: string, revocationBit: boolean) => ({
+    now,
+    spentThisPeriod: "0.00",
+    seenInvoiceHashes: [] as string[],
+    seenNonces: [] as string[],
+    revocationBit,
+    credentialProofValid: true,
+    stepUpApproved: false,
+  });
+
+  const payBase = {
+    agentId: childAgent.did,
+    principalId: principal,
+    rail: "mollie",
+    amount: "9.00",
+    currency: "EUR",
+    payee,
+    refId: null,
+    stepUp: null,
+    railRef: null,
+    railStatus: null,
+    v: 2,
+    agentName: "child-agent",
+  };
+
+  const records: any[] = [];
+  let prev = GENESIS;
+
+  const allowIntent = childIntent("child-allow-nonce-01", "2026-03-01T10:00:00.000Z");
+  const allow: any = {
+    ...payBase,
+    id: "C1-ALLOW",
+    kind: "pay",
+    mandateId: childId,
+    decision: "allow",
+    reasons: ["OK"],
+    gateState: gateState("2026-03-01T10:00:00.000Z", false),
+    intent: allowIntent,
+    intentHash: intentHash(allowIntent),
+    prevHash: prev,
+    createdAt: "2026-03-01T10:00:00.500Z",
+    mandateSeq: 1,
+    mandatePrevHash: GENESIS,
+  };
+  allow.hash = recordHash(allow);
+  allow.signature = signHash(allow.hash, server.privateKey);
+  prev = allow.hash;
+  records.push(allow);
+
+  const revocation: any = {
+    id: "P1-REVOKE",
+    kind: "revocation",
+    refId: null,
+    mandateId: parentId,
+    agentId: parentAgent.did,
+    principalId: principal,
+    intent: null,
+    intentHash: null,
+    decision: null,
+    reasons: [],
+    stepUp: null,
+    gateState: null,
+    rail: null,
+    railRef: null,
+    railStatus: null,
+    amount: null,
+    currency: null,
+    payee: null,
+    createdAt: "2026-03-01T10:00:01.000Z",
+    v: 2,
+    mandateSeq: 1,
+    mandatePrevHash: GENESIS,
+    agentName: "parent-agent",
+    prevHash: prev,
+  };
+  revocation.hash = recordHash(revocation);
+  revocation.signature = signHash(revocation.hash, server.privateKey);
+  prev = revocation.hash;
+  records.push(revocation);
+
+  const denyIntent = childIntent("child-deny-nonce-02", "2026-03-01T10:00:02.000Z");
+  const deny: any = {
+    ...payBase,
+    id: "C1-DENY",
+    kind: "pay",
+    mandateId: childId,
+    decision: "deny",
+    reasons: ["MANDATE_REVOKED"],
+    gateState: gateState("2026-03-01T10:00:02.000Z", true),
+    intent: denyIntent,
+    intentHash: intentHash(denyIntent),
+    prevHash: prev,
+    createdAt: "2026-03-01T10:00:02.500Z",
+    mandateSeq: 2,
+    mandatePrevHash: allow.hash,
+  };
+  deny.hash = recordHash(deny);
+  deny.signature = signHash(deny.hash, server.privateKey);
+  records.push(deny);
+
+  const credential = {
+    "@context": ["https://www.w3.org/ns/credentials/v2", "https://prokura.network/ns/v1"],
+    id: "urn:ulid:C1",
+    type: ["VerifiableCredential", "AgentAuthorityCredential"],
+    issuer: principal,
+    validFrom,
+    validUntil,
+    credentialStatus: {
+      id: "https://example.org/status/1#0",
+      type: "BitstringStatusListEntry",
+      statusPurpose: "revocation",
+      statusListIndex: "0",
+      statusListCredential: "https://example.org/status/1",
+    },
+    credentialSubject: {
+      id: childAgent.did,
+      principal: { id: principal, legalName: "example" },
+      grantedBy: { name: "example", method: "demo-unsigned" },
+      scope: {
+        currency: "EUR",
+        capPerTx: "100.00",
+        capPeriod: { amount: "150.00", period: "P1D" },
+        fourEyesAbove: "50.00",
+        payees: [payee],
+        rails: ["mollie"],
+        purposes: ["software"],
+      },
+      delegation: { subDelegate: false, maxDepth: 0, parent: parentId },
+      evidence: { retainDays: 3650, exportFormat: "nachweis/v1" },
+    },
+  };
+
+  const body = {
+    format: "nachweis/v1",
+    note: "SYNTHETIC test data signed with a throwaway key. Not issued by Prokura. An otherwise-valid, unexpired child payment is allowed, then a revocation record is written for its parent, then the same child is denied with MANDATE_REVOKED. The offline verifiers check integrity and signatures only; they do not re-run the gate or check status lists (docs/nachweis-format.md §7).",
+    exportedAt: "2026-03-01T10:00:03.000Z",
+    subject: "C1-DENY",
+    records,
+    credential,
+    server: server.did,
+  };
+  writeFileSync(
+    "../../fixtures/synthetic-parent-revocation.json",
+    JSON.stringify({ ...body, proof: { type: "Ed25519Canonical", verificationMethod: server.did, signature: signJcs(body, server.privateKey) } }, null, 2) + "\n",
+  );
+  console.log("wrote parent-revocation vector", server.did);
+}
+
+writeParentRevocation();

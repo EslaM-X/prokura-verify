@@ -220,3 +220,53 @@ def test_non_canonical_s_on_a_real_record():
     assert r["records"][1]["hash"] == "OK"
     assert r["records"][1]["signature"] == "FAIL"
     assert not r["ok"]
+
+
+def test_synthetic_parent_revocation_cascade():
+    d = fx("synthetic-parent-revocation.json")
+    r = verify_nachweis(d, d["server"])
+    assert r["ok"], json.dumps(r, indent=2)
+    assert r["exportProof"] == "OK"
+    assert len(r["records"]) == 3
+    for rec in r["records"]:
+        assert rec["hash"] == "OK" and rec["signature"] == "OK"
+        assert rec["mandateLink"].startswith("OK")
+    assert r["records"][0]["link"] == "OK (genesis)"
+    assert r["records"][1]["mandateLink"] == "OK (genesis)"
+
+    allow, revocation, deny = d["records"]
+    assert allow["kind"] == "pay" and allow["decision"] == "allow" and allow["reasons"] == ["OK"]
+    assert allow["gateState"]["revocationBit"] is False
+    assert allow["mandateId"] == "C1"
+    assert d["credential"]["credentialSubject"]["delegation"]["parent"] == "P1"
+
+    assert revocation["kind"] == "revocation"
+    assert revocation["decision"] is None and revocation["reasons"] == []
+    assert revocation["intent"] is None and revocation["gateState"] is None
+    assert revocation["mandateId"] == d["credential"]["credentialSubject"]["delegation"]["parent"]
+
+    assert deny["kind"] == "pay" and deny["decision"] == "deny" and deny["reasons"] == ["MANDATE_REVOKED"]
+    assert deny["gateState"]["revocationBit"] is True
+    assert deny["mandateId"] == allow["mandateId"]
+    assert deny["agentId"] == allow["agentId"]
+    assert deny["amount"] == allow["amount"] and deny["currency"] == allow["currency"]
+    assert deny["payee"] == allow["payee"]
+
+    # The child is still inside its validity window at the deny. The public
+    # verifier does not check this, or revocation; it is part of the recorded vector.
+    assert d["credential"]["validFrom"] <= allow["gateState"]["now"]
+    assert deny["gateState"]["now"] < d["credential"]["validUntil"]
+    assert d["credential"]["credentialSubject"]["id"] == deny["intent"]["agentId"]
+    assert r["records"][0]["agentSignature"] == "OK"
+    assert r["records"][0]["agentIsCredentialSubject"] == "OK"
+    assert r["records"][2]["agentSignature"] == "OK"
+    assert r["records"][2]["agentIsCredentialSubject"] == "OK"
+    assert "agentSignature" not in r["records"][1]
+
+
+def test_tampered_parent_revocation_deny_breaks_hash():
+    d = fx("synthetic-parent-revocation.json")
+    d["records"][2]["decision"] = "allow"
+    d["records"][2]["reasons"] = ["OK"]
+    r = verify_nachweis(d, d["server"])
+    assert r["records"][2]["hash"] == "FAIL" and not r["ok"]
