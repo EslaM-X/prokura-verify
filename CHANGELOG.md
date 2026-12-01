@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `fixtures/synthetic-parent-revocation.json`: a shareable, throwaway-key vector of a recorded parent-revocation cascade (an unexpired child `allow`, a parent `revocation` record, then the same child `deny` with `MANDATE_REVOKED`). The offline verifiers check integrity and signatures only; they do not re-run the gate or check status lists (§7). Raised on [AP2 issue #386](https://github.com/google-agentic-commerce/AP2/issues/386).
 - `resolve_receipt` (Python) and `resolveReceipt` (TypeScript) resolve a VAR/1 `receipt_id` with `profile: "nachweis/v1"` against an export (format document §8). Every record reached from the id is recomputed, so a decision edited in place is `REF_HASH_MISMATCH`, and the intent hash is derived from `decision.intent` instead of comparing stored strings. Both return the same report. Raised on [ACP issue #329](https://github.com/agentic-commerce-protocol/agentic-commerce-protocol/issues/329).
 
 ## 0.2.0 (2026-11-30)

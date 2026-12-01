@@ -1,0 +1,218 @@
+{
+  "format": "nachweis/v1",
+  "note": "SYNTHETIC test data signed with a throwaway key. Not issued by Prokura. An otherwise-valid, unexpired child payment is allowed, then a revocation record is written for its parent, then the same child is denied with MANDATE_REVOKED. The offline verifiers check integrity and signatures only; they do not re-run the gate or check status lists (docs/nachweis-format.md §7).",
+  "exportedAt": "2026-03-01T10:00:03.000Z",
+  "subject": "C1-DENY",
+  "records": [
+    {
+      "agentId": "did:key:z6MkjLd461tRP2N3czEYvkUsh5M3TT6c4S6GGepa9os5hmgu",
+      "principalId": "did:web:example.org",
+      "rail": "mollie",
+      "amount": "9.00",
+      "currency": "EUR",
+      "payee": {
+        "type": "domain",
+        "value": "example.org"
+      },
+      "refId": null,
+      "stepUp": null,
+      "railRef": null,
+      "railStatus": null,
+      "v": 2,
+      "agentName": "child-agent",
+      "id": "C1-ALLOW",
+      "kind": "pay",
+      "mandateId": "C1",
+      "decision": "allow",
+      "reasons": [
+        "OK"
+      ],
+      "gateState": {
+        "now": "2026-03-01T10:00:00.000Z",
+        "spentThisPeriod": "0.00",
+        "seenInvoiceHashes": [],
+        "seenNonces": [],
+        "revocationBit": false,
+        "credentialProofValid": true,
+        "stepUpApproved": false
+      },
+      "intent": {
+        "mandateId": "C1",
+        "agentId": "did:key:z6MkjLd461tRP2N3czEYvkUsh5M3TT6c4S6GGepa9os5hmgu",
+        "amount": "9.00",
+        "currency": "EUR",
+        "payee": {
+          "type": "domain",
+          "value": "example.org"
+        },
+        "purpose": "software",
+        "reference": {},
+        "rail": "mollie",
+        "protocol": "mcp",
+        "nonce": "child-allow-nonce-01",
+        "createdAt": "2026-03-01T10:00:00.000Z",
+        "agentSignature": "1KPewvJPGEnQ4ll2-2dwBsndwoKm6TwDjKfCoPSri1e-evPo2TN9CxJzIzOTStBzFbOSQaHC0n_IY6Da3SP5DA=="
+      },
+      "intentHash": "sha256:00b71173e476a35a7e2f40fa72423c39229de5a2e545935bd9ef4b3287cf97d4",
+      "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "createdAt": "2026-03-01T10:00:00.500Z",
+      "mandateSeq": 1,
+      "mandatePrevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "9a6d028505c9e1767d861d3d1d4565d3668977f5300b262f14ed93d017e76e41",
+      "signature": "rpuH7w7uva2AZEiLMejlF-Cr5QHllibrwyvb8QCslfDXr5Evox9r4zhki5jgTEj7NueetzI97AKE72zP-wI8CQ=="
+    },
+    {
+      "id": "P1-REVOKE",
+      "kind": "revocation",
+      "refId": null,
+      "mandateId": "P1",
+      "agentId": "did:key:z6MkinqvUy2rAE5nQZM2xg12paPifNpPFcTb9qqF74Pni81D",
+      "principalId": "did:web:example.org",
+      "intent": null,
+      "intentHash": null,
+      "decision": null,
+      "reasons": [],
+      "stepUp": null,
+      "gateState": null,
+      "rail": null,
+      "railRef": null,
+      "railStatus": null,
+      "amount": null,
+      "currency": null,
+      "payee": null,
+      "createdAt": "2026-03-01T10:00:01.000Z",
+      "v": 2,
+      "mandateSeq": 1,
+      "mandatePrevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "agentName": "parent-agent",
+      "prevHash": "9a6d028505c9e1767d861d3d1d4565d3668977f5300b262f14ed93d017e76e41",
+      "hash": "940dee9623c8b317486bf5c3e94f1c0bed05e200f6de98068b5c2556a2f9d33c",
+      "signature": "o96rhxNqDZwB2SXzJPu0OJ4yJChdem6FwCkUyvemwxfhfx4DoBNWrqCNErW7nHcTfXLtiAHdUPtn0WnS9OS2AA=="
+    },
+    {
+      "agentId": "did:key:z6MkjLd461tRP2N3czEYvkUsh5M3TT6c4S6GGepa9os5hmgu",
+      "principalId": "did:web:example.org",
+      "rail": "mollie",
+      "amount": "9.00",
+      "currency": "EUR",
+      "payee": {
+        "type": "domain",
+        "value": "example.org"
+      },
+      "refId": null,
+      "stepUp": null,
+      "railRef": null,
+      "railStatus": null,
+      "v": 2,
+      "agentName": "child-agent",
+      "id": "C1-DENY",
+      "kind": "pay",
+      "mandateId": "C1",
+      "decision": "deny",
+      "reasons": [
+        "MANDATE_REVOKED"
+      ],
+      "gateState": {
+        "now": "2026-03-01T10:00:02.000Z",
+        "spentThisPeriod": "0.00",
+        "seenInvoiceHashes": [],
+        "seenNonces": [],
+        "revocationBit": true,
+        "credentialProofValid": true,
+        "stepUpApproved": false
+      },
+      "intent": {
+        "mandateId": "C1",
+        "agentId": "did:key:z6MkjLd461tRP2N3czEYvkUsh5M3TT6c4S6GGepa9os5hmgu",
+        "amount": "9.00",
+        "currency": "EUR",
+        "payee": {
+          "type": "domain",
+          "value": "example.org"
+        },
+        "purpose": "software",
+        "reference": {},
+        "rail": "mollie",
+        "protocol": "mcp",
+        "nonce": "child-deny-nonce-02",
+        "createdAt": "2026-03-01T10:00:02.000Z",
+        "agentSignature": "ooPfY0MQ8RSDrTiFaRusqTpp99uQDohYmLBYmPeTXqDFnoS17QjYkIdjdyTLxvqonRODCAY6GDnf9A7_hujeCw=="
+      },
+      "intentHash": "sha256:9a227d1da2b6db2bc7ffc084cacb37f9985657a63fae214a898434d292a43731",
+      "prevHash": "940dee9623c8b317486bf5c3e94f1c0bed05e200f6de98068b5c2556a2f9d33c",
+      "createdAt": "2026-03-01T10:00:02.500Z",
+      "mandateSeq": 2,
+      "mandatePrevHash": "9a6d028505c9e1767d861d3d1d4565d3668977f5300b262f14ed93d017e76e41",
+      "hash": "bcc446f63efc60748f29d98cabd896ad9a9573f52be9fc05f913bfaa6c9346fe",
+      "signature": "NuiAUuOfrRlw0Iw-DRk6g0azJOSUvVdccXZOWIPF_Cp7f9NRypvhj5DaqDzHmLYXQvtBDepZy7-hQs7-4NRKCQ=="
+    }
+  ],
+  "credential": {
+    "@context": [
+      "https://www.w3.org/ns/credentials/v2",
+      "https://prokura.network/ns/v1"
+    ],
+    "id": "urn:ulid:C1",
+    "type": [
+      "VerifiableCredential",
+      "AgentAuthorityCredential"
+    ],
+    "issuer": "did:web:example.org",
+    "validFrom": "2026-03-01T09:00:00.000Z",
+    "validUntil": "2026-03-01T12:00:00.000Z",
+    "credentialStatus": {
+      "id": "https://example.org/status/1#0",
+      "type": "BitstringStatusListEntry",
+      "statusPurpose": "revocation",
+      "statusListIndex": "0",
+      "statusListCredential": "https://example.org/status/1"
+    },
+    "credentialSubject": {
+      "id": "did:key:z6MkjLd461tRP2N3czEYvkUsh5M3TT6c4S6GGepa9os5hmgu",
+      "principal": {
+        "id": "did:web:example.org",
+        "legalName": "example"
+      },
+      "grantedBy": {
+        "name": "example",
+        "method": "demo-unsigned"
+      },
+      "scope": {
+        "currency": "EUR",
+        "capPerTx": "100.00",
+        "capPeriod": {
+          "amount": "150.00",
+          "period": "P1D"
+        },
+        "fourEyesAbove": "50.00",
+        "payees": [
+          {
+            "type": "domain",
+            "value": "example.org"
+          }
+        ],
+        "rails": [
+          "mollie"
+        ],
+        "purposes": [
+          "software"
+        ]
+      },
+      "delegation": {
+        "subDelegate": false,
+        "maxDepth": 0,
+        "parent": "P1"
+      },
+      "evidence": {
+        "retainDays": 3650,
+        "exportFormat": "nachweis/v1"
+      }
+    }
+  },
+  "server": "did:key:z6MktCmPnDCcGSJt8FiifqzDw5HtRMMpCWRqzoQuKrxDEvGT",
+  "proof": {
+    "type": "Ed25519Canonical",
+    "verificationMethod": "did:key:z6MktCmPnDCcGSJt8FiifqzDw5HtRMMpCWRqzoQuKrxDEvGT",
+    "signature": "0keTcUQNt8VRtqP4_I3w5lUQ30VGc8ApGLsa3K96dLDv25_UxsfX-z-rBEvqMvVhTd5xop0jNZR3hqvlc6QkDQ=="
+  }
+}

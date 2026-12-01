@@ -221,3 +221,63 @@ test("non-canonical S on a real record fails the signature, not the hash", () =>
   assert.equal(r.records[1].signature, "FAIL");
   assert.equal(r.ok, false);
 });
+
+test("synthetic parent-revocation cascade verifies, and records the allow / revoke / deny sequence", () => {
+  const d = fx("synthetic-parent-revocation.json");
+  const r = verifyNachweis(d, { serverKey: d.server });
+  assert.equal(r.ok, true, JSON.stringify(r, null, 2));
+  assert.equal(r.exportProof, "OK");
+  assert.equal(r.records.length, 3);
+  for (const rec of r.records) {
+    assert.equal(rec.hash, "OK");
+    assert.equal(rec.signature, "OK");
+    assert.match(String(rec.mandateLink), /^OK/);
+  }
+  assert.equal(r.records[0].link, "OK (genesis)");
+  assert.equal(r.records[1].mandateLink, "OK (genesis)");
+
+  const [allow, revocation, deny] = d.records;
+  assert.equal(allow.kind, "pay");
+  assert.equal(allow.decision, "allow");
+  assert.deepEqual(allow.reasons, ["OK"]);
+  assert.equal(allow.gateState.revocationBit, false);
+  assert.equal(allow.mandateId, "C1");
+  assert.equal(d.credential.credentialSubject.delegation.parent, "P1");
+
+  assert.equal(revocation.kind, "revocation");
+  assert.equal(revocation.decision, null);
+  assert.deepEqual(revocation.reasons, []);
+  assert.equal(revocation.intent, null);
+  assert.equal(revocation.gateState, null);
+  assert.equal(revocation.mandateId, d.credential.credentialSubject.delegation.parent);
+
+  assert.equal(deny.kind, "pay");
+  assert.equal(deny.decision, "deny");
+  assert.deepEqual(deny.reasons, ["MANDATE_REVOKED"]);
+  assert.equal(deny.gateState.revocationBit, true);
+  assert.equal(deny.mandateId, allow.mandateId);
+  assert.equal(deny.agentId, allow.agentId);
+  assert.equal(deny.amount, allow.amount);
+  assert.equal(deny.currency, allow.currency);
+  assert.deepEqual(deny.payee, allow.payee);
+
+  // The child is still inside its validity window at the deny. The public
+  // verifier does not check this, or revocation; it is part of the recorded vector.
+  assert.ok(d.credential.validFrom <= allow.gateState.now);
+  assert.ok(deny.gateState.now < d.credential.validUntil);
+  assert.equal(d.credential.credentialSubject.id, deny.intent.agentId);
+  assert.equal(r.records[0].agentSignature, "OK");
+  assert.equal(r.records[0].agentIsCredentialSubject, "OK");
+  assert.equal(r.records[2].agentSignature, "OK");
+  assert.equal(r.records[2].agentIsCredentialSubject, "OK");
+  assert.equal(r.records[1].agentSignature, undefined);
+});
+
+test("tampered parent-revocation deny breaks the hash, not the child's validity window", () => {
+  const d = fx("synthetic-parent-revocation.json");
+  d.records[2].decision = "allow";
+  d.records[2].reasons = ["OK"];
+  const r = verifyNachweis(d, { serverKey: d.server });
+  assert.equal(r.records[2].hash, "FAIL");
+  assert.equal(r.ok, false);
+});
