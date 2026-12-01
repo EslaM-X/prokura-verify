@@ -34,6 +34,8 @@ __all__ = [
     "verify_root",
     "verify_proof",
     "verify_any",
+    "RECEIPT_PROFILE",
+    "resolve_receipt",
 ]
 
 GENESIS = "0" * 64
@@ -588,3 +590,150 @@ def verify_any(doc: Any, server_key: PinnedKeys = None, record_hash: Optional[st
     if f in ("merkle-proof/v1", "merkle-checkpoint-proof/v1"):
         return {"kind": "proof", **verify_proof(doc, server_key, record_hash)}
     return {"kind": "nachweis", **verify_nachweis(doc, server_key)}
+
+
+# ---------------------------------------------------------------------------
+# §8: resolving a receipt_id (VAR/1 `profile: "nachweis/v1"`)
+# ---------------------------------------------------------------------------
+
+RECEIPT_PROFILE = "nachweis/v1"
+_RECEIPT_BOUNDARY = (
+    "recomputes every record reached from the id and derives the intent hash; "
+    "no signature, credential, revocation or gate check (run verify_nachweis with a pinned key for signatures)"
+)
+_DRIFT_FIELDS = ("amount", "currency", "rail")
+_MISSING = object()
+
+
+def _same(a: Any, b: Any) -> bool:
+    """§8.4: two JSON values are the same when both are absent or their RFC 8785 forms are equal."""
+    if a is _MISSING or b is _MISSING:
+        return a is _MISSING and b is _MISSING
+    return canonicalize(a) == canonicalize(b)
+
+
+def _payee_value(record: Any) -> Any:
+    payee = record.get("payee", _MISSING) if isinstance(record, dict) else _MISSING
+    return payee.get("value", _MISSING) if isinstance(payee, dict) else _MISSING
+
+
+def _derived_intent_matches(record: Dict[str, Any], intent: Any) -> bool:
+    stored = record.get("intentHash")
+    return isinstance(stored, str) and isinstance(intent, dict) and intent_hash(intent) == stored
+
+
+def resolve_receipt(export: Any, receipt_id: Any, drift: bool = True) -> Dict[str, Any]:
+    """§8: resolve a VAR/1 `receipt_id` against a Nachweis export the holder supplies.
+
+    The id names an execution record. Its hash is recomputed, `refId` is followed to the
+    decision and on through every further `refId` inside the export, and each record reached
+    is recomputed too (`REF_HASH_MISMATCH`). The intent hash is derived from `decision.intent`
+    with §3.4, never taken from a stored string. Drift (§8.4) compares the execution with the
+    approved intent; pass `drift=False` to skip that optional layer.
+
+    This does not check server signatures: a record rewritten together with its own `hash`
+    recomputes. `verify_nachweis` with a pinned server key catches that."""
+    out: Dict[str, Any] = {
+        "profile": RECEIPT_PROFILE,
+        "receiptId": receipt_id,
+        "ok": False,
+        "codes": [],
+        "record": None,
+        "decision": None,
+        "reached": [],
+        "intent": "NOT_CHECKED",
+        "drift": [] if drift else "NOT_CHECKED",
+        "boundary": _RECEIPT_BOUNDARY,
+    }
+    codes: List[str] = out["codes"]
+    records = export if isinstance(export, list) else (export.get("records") if isinstance(export, dict) else None)
+    if not isinstance(records, list) or not records:
+        codes.append("NO_RECORDS")
+        return out
+    if not isinstance(receipt_id, str) or not _HEX64.match(receipt_id):
+        codes.append("INVALID_RECEIPT_ID")
+        return out
+    objs = [r for r in records if isinstance(r, dict)]
+    named = [r for r in objs if r.get("hash") == receipt_id]
+    if not named:
+        codes.append("RECORD_NOT_FOUND")
+        return out
+    if len(named) > 1:
+        codes.append("AMBIGUOUS_RECORD")
+        return out
+    ex = named[0]
+
+    # §8.1: the record the id names.
+    ex_ok = record_hash(ex) == receipt_id
+    out["record"] = {"id": ex.get("id"), "kind": ex.get("kind"), "hash": "MATCH" if ex_ok else "MISMATCH"}
+    if not ex_ok:
+        codes.append("HASH_MISMATCH")
+    if ex.get("kind") != "execution":
+        codes.append("UNEXPECTED_KIND")
+
+    # §8.2: every record reached from the id, each one recomputed.
+    ref = ex.get("refId")
+    hits = [r for r in objs if isinstance(ref, str) and r.get("id") == ref]
+    if not hits:
+        codes.append("REF_MISSING")
+        return out
+    if len(hits) > 1:
+        codes.append("AMBIGUOUS_REF")
+        return out
+    dec = hits[0]
+    ref_mismatch = False
+    seen = {ex["id"]} if isinstance(ex.get("id"), str) else set()
+    cur: Optional[Dict[str, Any]] = dec
+    while cur is not None:
+        cur_ok = record_hash(cur) == cur.get("hash")
+        ref_mismatch = ref_mismatch or not cur_ok
+        out["reached"].append({"id": cur.get("id"), "kind": cur.get("kind"), "hash": "MATCH" if cur_ok else "MISMATCH"})
+        if isinstance(cur.get("id"), str):
+            seen.add(cur["id"])
+        nxt = cur.get("refId")
+        if not isinstance(nxt, str):
+            break
+        if nxt in seen:
+            codes.append("REF_CYCLE")
+            break
+        found = [r for r in objs if r.get("id") == nxt]
+        if len(found) > 1:
+            codes.append("AMBIGUOUS_REF")
+            break
+        if not found:
+            out["reached"].append({"id": nxt, "kind": None, "hash": "EXTERNAL"})
+            break
+        cur = found[0]
+    if ref_mismatch:
+        codes.append("REF_HASH_MISMATCH")
+    out["decision"] = {
+        "id": dec.get("id"), "kind": dec.get("kind"), "decision": dec.get("decision"),
+        "reasons": dec.get("reasons") if isinstance(dec.get("reasons"), list) else [],
+        "hash": out["reached"][0]["hash"],
+    }
+
+    # §8.3: derive the intent hash from decision.intent; never compare two stored strings.
+    approved = dec.get("intent")
+    if not isinstance(approved, dict):
+        codes.append("INTENT_MISSING")
+        out["intent"] = "MISMATCH"
+    else:
+        intent_ok = _derived_intent_matches(ex, approved) and _derived_intent_matches(dec, approved)
+        if "intent" in ex:
+            intent_ok = intent_ok and _derived_intent_matches(ex, ex.get("intent"))
+        out["intent"] = "MATCH" if intent_ok else "MISMATCH"
+        if not intent_ok:
+            codes.append("INTENT_HASH_MISMATCH")
+
+    # §8.4: optional drift layer, only against an intent whose hash was derived and matched.
+    if drift and out["intent"] == "MATCH":
+        for field in _DRIFT_FIELDS:
+            if not _same(ex.get(field, _MISSING), approved.get(field, _MISSING)):
+                codes.append(field.upper() + "_DRIFT")
+                out["drift"].append(field)
+        if not _same(_payee_value(ex), _payee_value(approved)):
+            codes.append("PAYEE_DRIFT")
+            out["drift"].append("payee")
+
+    out["ok"] = not codes
+    return out

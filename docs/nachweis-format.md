@@ -241,3 +241,47 @@ They do not:
 - **Re-run the gate** on the recorded `gateState`, or verify the passkey assertions in approval and rejection records.
 
 Our core verifier checks the credential proof, re-runs the gate on every recorded decision, verifies the passkey assertions, and checks revocation when it is given the status list. A record that passes the checks in this repository is intact and was signed by us; that is not the same as re-validating the decision.
+
+## 8. Resolving a `receipt_id` (VAR/1, `profile: "nachweis/v1"`)
+
+A checkout or receipt that follows the VAR/1 proposal ([ACP issue #329](https://github.com/agentic-commerce-protocol/agentic-commerce-protocol/issues/329)) carries `{ "receipt_id": "<hex>", "profile": "nachweis/v1" }`. For this profile, `receipt_id` is the `hash` of the **execution** record, and the holder supplies the export. `resolve_receipt` (Python) and `resolveReceipt` (TypeScript) implement the steps below and return the same report, field for field.
+
+### 8.1 The record the id names
+
+`receipt_id` is 64 lowercase hex characters. Exactly one record in the export must carry it as `hash`. Its hash is recomputed with §3.2; a difference is `HASH_MISMATCH`. A record that is not an execution is `UNEXPECTED_KIND`.
+
+### 8.2 Every record reached from the id is recomputed
+
+`refId` on the execution must name exactly one record in the export: the decision. From there every further `refId` is followed while it resolves inside the export. **Each record reached is recomputed with §3.2**, not only the one the id names; any difference is `REF_HASH_MISMATCH`. A `refId` that points outside the export ends the walk and is reported as `EXTERNAL`, not as a failure (an export is a slice, as in §3.3).
+
+### 8.3 The intent hash is derived, not compared
+
+`intentHash` is computed from `decision.intent` with §3.4. It must equal the `intentHash` stored on the execution and on the decision, and, when the execution carries its own `intent`, the hash derived from that too. Comparing the two stored `intentHash` strings with each other is not enough: both can be left untouched while the intent is edited.
+
+### 8.4 Drift (optional layer)
+
+Only when §8.3 matched, the execution is compared with the approved intent, field by field: `amount` → `AMOUNT_DRIFT`, `currency` → `CURRENCY_DRIFT`, `rail` → `RAIL_DRIFT`, `payee.value` → `PAYEE_DRIFT`. Two values are the same when both are absent or their RFC 8785 forms are equal. Pass `drift=False` / `{ drift: false }` to skip this layer; the report then says `"drift": "NOT_CHECKED"`.
+
+### 8.5 Codes
+
+| Code | Meaning |
+|---|---|
+| `NO_RECORDS` | the export has no `records` |
+| `INVALID_RECEIPT_ID` | `receipt_id` is not 64 lowercase hex characters |
+| `RECORD_NOT_FOUND` | no record carries that `hash` |
+| `AMBIGUOUS_RECORD` | more than one record carries that `hash` |
+| `HASH_MISMATCH` | the named record does not recompute to `receipt_id` |
+| `UNEXPECTED_KIND` | the named record is not an execution |
+| `REF_MISSING` | the execution's `refId` is absent or not in the export |
+| `AMBIGUOUS_REF` | a `refId` names more than one record |
+| `REF_CYCLE` | following `refId` returns to a record already reached |
+| `REF_HASH_MISMATCH` | a record reached from the id does not recompute to its `hash` |
+| `INTENT_MISSING` | the decision has no `intent` object |
+| `INTENT_HASH_MISMATCH` | an `intentHash` differs from the one derived from the intent |
+| `AMOUNT_DRIFT`, `CURRENCY_DRIFT`, `RAIL_DRIFT`, `PAYEE_DRIFT` | §8.4 |
+
+`ok` is true when there is no code. Codes come in the order of the steps above.
+
+### 8.6 What this does not check
+
+Recomputation shows that a record is the one its `hash` names. It does not show who wrote it: a record rewritten **together with** its own `hash` recomputes. The server signature (§3.5) is what binds a record to us, so run `verify_nachweis` / `verifyNachweis` with a pinned key on the same export as well. As §7 says for the verifiers, resolution does not verify the mandate credential's proof, check revocation, or re-run the gate.

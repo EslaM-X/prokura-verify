@@ -362,3 +362,162 @@ export function verifyAny(doc: any, opts: { serverKey?: PinnedKeys; recordHash?:
   if (f === "merkle-proof/v1" || f === "merkle-checkpoint-proof/v1") return { kind: "proof" as const, ...verifyProof(doc, opts) };
   return { kind: "nachweis" as const, ...verifyNachweis(doc, opts) };
 }
+
+// ---------------------------------------------------------------------------
+// §8: resolving a receipt_id (VAR/1 `profile: "nachweis/v1"`)
+// ---------------------------------------------------------------------------
+
+export const RECEIPT_PROFILE = "nachweis/v1";
+const RECEIPT_BOUNDARY =
+  "recomputes every record reached from the id and derives the intent hash; " +
+  "no signature, credential, revocation or gate check (run verify_nachweis with a pinned key for signatures)";
+const DRIFT_FIELDS = ["amount", "currency", "rail"] as const;
+const MISSING = Symbol("missing");
+
+type Obj = Record<string, unknown>;
+type Hash = "MATCH" | "MISMATCH";
+export type ReceiptResolution = {
+  profile: string;
+  receiptId: unknown;
+  ok: boolean;
+  codes: string[];
+  record: { id: unknown; kind: unknown; hash: Hash } | null;
+  decision: { id: unknown; kind: unknown; decision: unknown; reasons: unknown[]; hash: Hash | "EXTERNAL" } | null;
+  reached: { id: unknown; kind: unknown; hash: Hash | "EXTERNAL" }[];
+  intent: "MATCH" | "MISMATCH" | "NOT_CHECKED";
+  drift: string[] | "NOT_CHECKED";
+  boundary: string;
+};
+
+const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+/** A key's value, or null when absent, so the report matches the Python one field for field. */
+const val = (r: Obj, k: string) => (r[k] === undefined ? null : r[k]);
+const field = (r: unknown, k: string): unknown => (isObj(r) && Object.hasOwn(r, k) ? r[k] : MISSING);
+/** §8.4: two JSON values are the same when both are absent or their RFC 8785 forms are equal. */
+const same = (a: unknown, b: unknown) =>
+  a === MISSING || b === MISSING ? a === MISSING && b === MISSING : canonicalize(a) === canonicalize(b);
+const payeeValue = (r: unknown) => field(field(r, "payee"), "value");
+const derivedIntentMatches = (r: Obj, intent: unknown) =>
+  typeof r.intentHash === "string" && isObj(intent) && intentHash(intent) === r.intentHash;
+
+/**
+ * §8: resolve a VAR/1 `receipt_id` against a Nachweis export the holder supplies.
+ *
+ * The id names an execution record. Its hash is recomputed, `refId` is followed to the
+ * decision and on through every further `refId` inside the export, and each record reached
+ * is recomputed too (`REF_HASH_MISMATCH`). The intent hash is derived from `decision.intent`
+ * with §3.4, never taken from a stored string. Drift (§8.4) compares the execution with the
+ * approved intent; pass `{ drift: false }` to skip that optional layer.
+ *
+ * This does not check server signatures: a record rewritten together with its own `hash`
+ * recomputes. `verifyNachweis` with a pinned server key catches that.
+ */
+export function resolveReceipt(exportDoc: unknown, receiptId: unknown, opts: { drift?: boolean } = {}): ReceiptResolution {
+  const drift = opts.drift ?? true;
+  const driftList: string[] = [];
+  const codes: string[] = [];
+  const reached: ReceiptResolution["reached"] = [];
+  const out: ReceiptResolution = {
+    profile: RECEIPT_PROFILE, receiptId: receiptId === undefined ? null : receiptId, ok: false, codes,
+    record: null, decision: null, reached, intent: "NOT_CHECKED", drift: drift ? driftList : "NOT_CHECKED",
+    boundary: RECEIPT_BOUNDARY,
+  };
+  const records = Array.isArray(exportDoc) ? exportDoc : isObj(exportDoc) ? exportDoc.records : undefined;
+  if (!Array.isArray(records) || records.length === 0) {
+    codes.push("NO_RECORDS");
+    return out;
+  }
+  if (typeof receiptId !== "string" || !HEX64.test(receiptId)) {
+    codes.push("INVALID_RECEIPT_ID");
+    return out;
+  }
+  const objs = records.filter(isObj);
+  const named = objs.filter((r) => r.hash === receiptId);
+  if (named.length === 0) {
+    codes.push("RECORD_NOT_FOUND");
+    return out;
+  }
+  if (named.length > 1) {
+    codes.push("AMBIGUOUS_RECORD");
+    return out;
+  }
+  const ex = named[0];
+
+  // §8.1: the record the id names.
+  const exOk = recordHash(ex as NachweisRecord) === receiptId;
+  out.record = { id: val(ex, "id"), kind: val(ex, "kind"), hash: exOk ? "MATCH" : "MISMATCH" };
+  if (!exOk) codes.push("HASH_MISMATCH");
+  if (ex.kind !== "execution") codes.push("UNEXPECTED_KIND");
+
+  // §8.2: every record reached from the id, each one recomputed.
+  const ref = ex.refId;
+  const hits = typeof ref === "string" ? objs.filter((r) => r.id === ref) : [];
+  if (hits.length === 0) {
+    codes.push("REF_MISSING");
+    return out;
+  }
+  if (hits.length > 1) {
+    codes.push("AMBIGUOUS_REF");
+    return out;
+  }
+  const dec = hits[0];
+  let refMismatch = false;
+  const seen = new Set<string>(typeof ex.id === "string" ? [ex.id] : []);
+  let cur: Obj | undefined = dec;
+  while (cur !== undefined) {
+    const curOk = recordHash(cur as NachweisRecord) === cur.hash;
+    refMismatch = refMismatch || !curOk;
+    reached.push({ id: val(cur, "id"), kind: val(cur, "kind"), hash: curOk ? "MATCH" : "MISMATCH" });
+    if (typeof cur.id === "string") seen.add(cur.id);
+    const next: unknown = cur.refId;
+    if (typeof next !== "string") break;
+    if (seen.has(next)) {
+      codes.push("REF_CYCLE");
+      break;
+    }
+    const found: Obj[] = objs.filter((r) => r.id === next);
+    if (found.length > 1) {
+      codes.push("AMBIGUOUS_REF");
+      break;
+    }
+    if (found.length === 0) {
+      reached.push({ id: next, kind: null, hash: "EXTERNAL" });
+      break;
+    }
+    cur = found[0];
+  }
+  if (refMismatch) codes.push("REF_HASH_MISMATCH");
+  out.decision = {
+    id: val(dec, "id"), kind: val(dec, "kind"), decision: val(dec, "decision"),
+    reasons: Array.isArray(dec.reasons) ? dec.reasons : [], hash: reached[0].hash,
+  };
+
+  // §8.3: derive the intent hash from decision.intent; never compare two stored strings.
+  const approved = dec.intent;
+  if (!isObj(approved)) {
+    codes.push("INTENT_MISSING");
+    out.intent = "MISMATCH";
+  } else {
+    let intentOk = derivedIntentMatches(ex, approved) && derivedIntentMatches(dec, approved);
+    if (Object.hasOwn(ex, "intent")) intentOk = intentOk && derivedIntentMatches(ex, ex.intent);
+    out.intent = intentOk ? "MATCH" : "MISMATCH";
+    if (!intentOk) codes.push("INTENT_HASH_MISMATCH");
+  }
+
+  // §8.4: optional drift layer, only against an intent whose hash was derived and matched.
+  if (drift && out.intent === "MATCH") {
+    for (const f of DRIFT_FIELDS) {
+      if (!same(field(ex, f), field(approved, f))) {
+        codes.push(f.toUpperCase() + "_DRIFT");
+        driftList.push(f);
+      }
+    }
+    if (!same(payeeValue(ex), payeeValue(approved))) {
+      codes.push("PAYEE_DRIFT");
+      driftList.push("payee");
+    }
+  }
+
+  out.ok = codes.length === 0;
+  return out;
+}
