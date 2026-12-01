@@ -100,6 +100,30 @@
       "publicKey": "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05",
       "signature": "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
       "message": "2b4c342f5433ebe591a1da77e013d1b72475562d48578dca8b84bac6651c3cb9"
+    },
+    {
+      "id": "identity-sign1-key-forged",
+      "expect": "reject",
+      "reason": "Non-canonical identity (x = 0, sign bit 1; RFC 8032 §5.1.3 decoding fails). Zero-secret forgery R = S·B. Python cryptography accepts it; both verifiers must reject it.",
+      "publicKey": "0100000000000000000000000000000000000000000000000000000000000080",
+      "signature": "2f97868741ce26e38b4fc944e8f67710e4296605a65769bcc88b5ec40bff2ca73930000000000000000000000000000000000000000000000000000000000004",
+      "message": "70726f6b7572612d76657269667920656432353531392073747269637420766563746f7273"
+    },
+    {
+      "id": "order-2-sign1-key-forged",
+      "expect": "reject",
+      "reason": "Non-canonical order-2 point (x = 0, sign bit 1). Zero-secret forgery R = S·B with a message suffix chosen so k is even. Python cryptography accepts it; both verifiers must reject it.",
+      "publicKey": "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "signature": "2f97868741ce26e38b4fc944e8f67710e4296605a65769bcc88b5ec40bff2ca73930000000000000000000000000000000000000000000000000000000000004",
+      "message": "70726f6b7572612d76657269667920656432353531392073747269637420766563746f72732331"
+    },
+    {
+      "id": "identity-y-plus-p-sign1-key-forged",
+      "expect": "reject",
+      "reason": "Identity encoded with y = p + 1 and sign bit 1 (y >= p). Zero-secret forgery R = S·B. Python cryptography accepts it; both verifiers must reject it.",
+      "publicKey": "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "signature": "2f97868741ce26e38b4fc944e8f67710e4296605a65769bcc88b5ec40bff2ca73930000000000000000000000000000000000000000000000000000000000004",
+      "message": "70726f6b7572612d76657269667920656432353531392073747269637420766563746f7273"
     }
   ]
 }
